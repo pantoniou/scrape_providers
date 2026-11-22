@@ -64,6 +64,7 @@ DEFAULT_CURATED: dict[str, list[str]] = {
     "google": [
         "gemini-3.8-flash",
         "gemini-4-argon",
+        "gemini-4-neon",
         "gemma-4-26b-a4b-it",
         "gemma-4-26b-a4b-it:free",
         "gemma-4-31b-it",
@@ -145,6 +146,7 @@ DEFAULT_CURATED: dict[str, list[str]] = {
         "google/gemini-4-argon",
         "google/gemini-4-carbon",
         "google/gemini-4-hydrogen",
+        "google/gemini-4-neon",
         "google/gemma-4-31b-it",
         "google/gemma-4-31b-it:free",
         "gryphe/mythomax-l2-13b",
