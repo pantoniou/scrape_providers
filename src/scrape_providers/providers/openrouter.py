@@ -11,6 +11,14 @@ This module is therefore the data source for several scrapers:
   :func:`to_model`, filtering by id prefix (their native APIs require keys and
   return only ids without pricing).
 
+The default listing holds only the models that write text. Decision models,
+which answer typed questions with probabilities instead (TypeSafe's Jev,
+OpenAI's GPT-6 Luna Decisions, Perplexity's Decider...), have the output
+modality ``decisions`` and are listed only on request
+(:func:`fetch_decision_models`). They are served on their own endpoint, so
+:func:`to_model` marks them with the capability ``decisions``; only the
+OpenRouter scraper takes them, as no native scraper here speaks that API.
+
 Pricing is OpenRouter's per-token rate converted to USD per million tokens; for
 first-party models this tracks native list pricing but is not guaranteed to.
 """
@@ -26,6 +34,11 @@ from ..tools import endpoint_for
 from . import created_date
 
 API_URL = "https://openrouter.ai/api/v1/models"
+# The endpoint of decision models: {model, state, questions} in, typed answers
+# with probabilities out. /api/v1/systemone takes the same envelope in
+# TypeSafe's dialect (bare Jev ids map to typesafe/).
+DECISIONS_PATH = "/api/alpha/decisions"
+SYSTEMONE_PATH = "/api/v1/systemone"
 
 # OpenRouter pricing keys (USD per token) -> our fields. prompt/completion are
 # the headline input/output; everything else is carried in Pricing.extra.
@@ -47,18 +60,41 @@ def fetch_models(client: httpx.Client) -> list[dict]:
     return resp.json().get("data", [])
 
 
+def fetch_decision_models(client: httpx.Client) -> list[dict]:
+    """The decision models: those whose output modality is ``decisions``.
+
+    A model listed with endpoints that leave out the decisions endpoint (one
+    that serves only extractions) is not one that this catalog can call.
+    """
+    resp = client.get(API_URL, params={"output_modalities": "decisions"})
+    resp.raise_for_status()
+    return [
+        raw
+        for raw in resp.json().get("data", [])
+        if is_decision_model(raw) and DECISIONS_PATH in (raw.get("endpoints") or [DECISIONS_PATH])
+    ]
+
+
+def is_decision_model(raw: dict) -> bool:
+    arch = raw.get("architecture") or {}
+    return "decisions" in (arch.get("output_modalities") or [])
+
+
 def to_model(raw: dict, *, strip_prefix: bool = False) -> Model:
     full_id = raw["id"]
     model_id = full_id.split("/", 1)[1] if strip_prefix and "/" in full_id else full_id
     arch = raw.get("architecture") or {}
     top = raw.get("top_provider") or {}
+    capabilities = set(raw.get("supported_parameters") or [])
+    if is_decision_model(raw):
+        capabilities.add("decisions")
     return Model(
         id=model_id,
         display_name=raw.get("name"),
         context_window=raw.get("context_length") or top.get("context_length"),
         max_output_tokens=top.get("max_completion_tokens"),
         modalities=list(arch.get("input_modalities") or []),
-        capabilities=sorted(raw.get("supported_parameters") or []),
+        capabilities=sorted(capabilities),
         open_source=is_open_source(full_id),  # detect from the prefixed id
         # A reseller's `created` is when OpenRouter listed the model, so it
         # bounds the release date from above; emit merges it accordingly.
@@ -101,12 +137,18 @@ class OpenRouterScraper(Scraper):
 
     def scrape(self) -> Provider:
         models = [to_model(raw) for raw in fetch_models(self._client)]
+        seen = {m.id for m in models}
+        models += [
+            to_model(raw) for raw in fetch_decision_models(self._client) if raw["id"] not in seen
+        ]
         return Provider(
             name=self.name,
             root_url="https://openrouter.ai",
             endpoints=[
                 endpoint_for(self.name, "chat_completions", "/api/v1/chat/completions"),
                 endpoint_for(self.name, "responses", "/api/v1/responses"),
+                endpoint_for(self.name, "decisions", DECISIONS_PATH),
+                endpoint_for(self.name, "systemone", SYSTEMONE_PATH),
             ],
             models=models,
         )

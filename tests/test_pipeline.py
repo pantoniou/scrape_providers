@@ -252,6 +252,87 @@ def test_openrouter_to_model():
     assert m.pricing.extra["cache_read"] == 0.5
 
 
+def _decision_raw(model_id: str, endpoints: list[str] | None = None) -> dict:
+    raw = {
+        "id": model_id,
+        "name": model_id,
+        "context_length": 262144,
+        "architecture": {
+            "modality": "text+image->decisions",
+            "input_modalities": ["text", "image"],
+            "output_modalities": ["decisions"],
+        },
+        "supported_parameters": [],
+        "pricing": {"prompt": "0.000000042", "completion": "0"},
+    }
+    if endpoints is not None:
+        raw["endpoints"] = endpoints
+    return raw
+
+
+def test_openrouter_decision_model_to_model():
+    from scrape_providers.capabilities import normalize_capabilities
+    from scrape_providers.providers import openrouter
+
+    m = openrouter.to_model(_decision_raw("typesafe/jev-1.14"))
+    # Output modality `decisions` becomes the capability that marks it.
+    assert m.capabilities == ["decisions"]
+    assert normalize_capabilities(m.capabilities) == (["decisions"], [])
+    assert m.pricing.input == 0.042
+
+
+def test_openrouter_scrape_adds_decision_models():
+    import httpx
+
+    from scrape_providers.emit import pruned_catalog
+    from scrape_providers.providers import openrouter
+    from scrape_providers.schema import validate_catalog
+
+    chat = {
+        "id": "openai/gpt-6-luna",
+        "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+        "supported_parameters": ["tools"],
+        "pricing": {"prompt": "0.000001", "completion": "0.000004"},
+    }
+    decisions = [
+        _decision_raw("typesafe/jev-1.14", ["/api/alpha/decisions"]),
+        _decision_raw("openai/gpt-6-luna-decisions", ["/api/alpha/decisions"]),
+        # Extractions only: not callable as a decision model.
+        _decision_raw("cloudflare/clairic", ["/api/alpha/extractions"]),
+    ]
+    asked = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(dict(request.url.params))
+        if request.url.params.get("output_modalities") == "decisions":
+            return httpx.Response(200, json={"data": decisions})
+        return httpx.Response(200, json={"data": [chat]})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    provider = openrouter.OpenRouterScraper(client).scrape()
+    assert {"output_modalities": "decisions"} in asked
+    assert [m.id for m in provider.models] == [
+        "openai/gpt-6-luna",
+        "typesafe/jev-1.14",
+        "openai/gpt-6-luna-decisions",
+    ]
+    paths = {e.protocol: e.endpoint for e in provider.endpoints}
+    assert paths["decisions"] == "/api/alpha/decisions"
+    assert paths["systemone"] == "/api/v1/systemone"
+
+    catalog = pruned_catalog([provider], include_agents=False)
+    validate_catalog(catalog)
+    caps = {m["name"]: m.get("capabilities", []) for m in catalog["models"]}
+    assert caps["jev-1.14"] == ["decisions"]
+    assert caps["gpt-6-luna-decisions"] == ["decisions"]
+    assert "decisions" not in caps["gpt-6-luna"]
+    # A decision model cannot chat, so it plays no persona.
+    personas = catalog["providers"][0]["personas"]
+    assert personas, personas
+    for ranked in personas.values():
+        assert ranked == ["openai/gpt-6-luna"], personas
+
+
 def test_parse_openai_pricing_two_tier_and_modality():
     from scrape_providers.providers.openai import parse_openai_pricing
 

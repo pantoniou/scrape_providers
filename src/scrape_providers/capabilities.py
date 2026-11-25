@@ -50,6 +50,12 @@ CAPABILITIES: tuple[str, ...] = (
     "citations",
     "context_management",
     "batch",
+    # Not text but typed answers: the model reads a state and answers typed
+    # questions (choice, score, yes-or-no) with probabilities, over a decisions
+    # endpoint of its own (OpenRouter's /api/alpha/decisions, TypeSafe's
+    # System One). Such a model cannot chat; it changes what you build more
+    # than any other entry here.
+    "decisions",
 )
 
 # provider term -> canonical modality. "file" is OpenRouter's, Google's and
@@ -95,6 +101,8 @@ _CAPABILITY_ALIASES: dict[str, str] = {
     "citations": "citations",
     "context_management": "context_management",
     "batch": "batch",
+    # OpenRouter's output modality of a decision model (see openrouter.py).
+    "decisions": "decisions",
 }
 
 # Terms deliberately dropped, so that an unclassified term can be told apart

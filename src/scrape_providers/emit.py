@@ -305,9 +305,15 @@ def build_catalog(providers: list[Provider], *, include_agents: bool = True) -> 
         m["name"]: m["arena"]["elo"] for m in model_list if m.get("arena") and m["arena"].get("elo")
     }
     released = {m["name"]: m["introduced"] for m in model_list if m.get("introduced")}
+    # A decision model answers typed questions and cannot chat, so it can play
+    # no persona.
+    deciders = {m["name"] for m in model_list if "decisions" in (m.get("capabilities") or [])}
     for entry in provider_entries:
         entry["personas"] = personas_mod.build_personas(
-            entry["models"], strength, released, provider=entry["name"]
+            [o for o in entry["models"] if o.get("canonical_id") not in deciders],
+            strength,
+            released,
+            provider=entry["name"],
         )
     catalog = {"models": model_list, "providers": provider_entries}
     if include_agents:

@@ -61,7 +61,7 @@
           "description": "What the model can do, in the controlled vocabulary (see capabilities.py). Restricted to abilities that change what you can build: request knobs that tune an ability every model has (temperature, max_tokens, tool_choice) are excluded, as are properties of the route rather than the model. Distinct from `endpointCapabilities`, which describes a provider's API surface. Providers' own words are preserved verbatim in each offering's `reported_capabilities`.",
           "type": "array",
           "items": {
-            "description": "tool_calling: caller-defined tools the model can invoke. parallel_tool_calls: several tool calls in one turn. structured_outputs: output constrained to a caller-supplied JSON schema. json_mode: valid JSON, without a schema guarantee. reasoning: produces a reasoning trace. reasoning_effort: that trace's depth is tunable. logprobs: returns token probabilities. predicted_outputs: a draft completion can be supplied to speed decoding. prefix_completion: continues a caller-supplied assistant prefix. web_search: model-side web search. code_execution: model-side code execution. citations: cites supplied documents. context_management: provider-side context editing/compaction. batch: asynchronous batch submission at reduced cost.",
+            "description": "tool_calling: caller-defined tools the model can invoke. parallel_tool_calls: several tool calls in one turn. structured_outputs: output constrained to a caller-supplied JSON schema. json_mode: valid JSON, without a schema guarantee. reasoning: produces a reasoning trace. reasoning_effort: that trace's depth is tunable. logprobs: returns token probabilities. predicted_outputs: a draft completion can be supplied to speed decoding. prefix_completion: continues a caller-supplied assistant prefix. web_search: model-side web search. code_execution: model-side code execution. citations: cites supplied documents. context_management: provider-side context editing/compaction. batch: asynchronous batch submission at reduced cost. decisions: a decision model, which answers typed questions about a state with probabilities instead of writing text, on a `decisions` endpoint; it cannot chat.",
             "type": "string",
             "enum": [
               "tool_calling",
@@ -77,7 +77,8 @@
               "code_execution",
               "citations",
               "context_management",
-              "batch"
+              "batch",
+              "decisions"
             ]
           }
         },
@@ -221,9 +222,9 @@
       "additionalProperties": false,
       "properties": {
         "protocol": {
-          "description": "Wire format of a model surface (OpenAI chat/completions, OpenAI Responses, Anthropic Messages, Google generateContent), or of a standalone tool API that takes no model in the request: `search` and `fetch` are DeepSeek's raw JSON web-search and page-fetch endpoints, billed per request and callable beside any model.",
+          "description": "Wire format of a model surface (OpenAI chat/completions, OpenAI Responses, Anthropic Messages, Google generateContent), or of a standalone tool API that takes no model in the request: `search` and `fetch` are DeepSeek's raw JSON web-search and page-fetch endpoints, billed per request and callable beside any model. `decisions` is the API of decision models (OpenRouter's /api/alpha/decisions): {model, state, questions} in, typed answers with probabilities out; `systemone` is the same envelope in TypeSafe's dialect (System One). Only models with the capability `decisions` are served there, and only there.",
           "type": "string",
-          "enum": ["chat_completions", "responses", "messages", "generate_content", "search", "fetch"]
+          "enum": ["chat_completions", "responses", "messages", "generate_content", "search", "fetch", "decisions", "systemone"]
         },
         "endpoint": {
           "description": "Request path relative to the provider's `root_url`.",
