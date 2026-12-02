@@ -61,7 +61,7 @@ def _text_blocks(value) -> str:
 
 _SCRUBS = (
     # The per-request build hash changes every run, so it is pure diff noise.
-    (re.compile(r"(cc_version=\d+(?:\.\d+)*)\.[0-9a-f]+"), r"\1"),
+    (re.compile(r"(cc_version=\d+\.\d+\.\d+)\.[0-9a-f]+"), r"\1"),
     # Per-user / per-project memory directory.
     (re.compile(r"/[^\s`]*?/\.claude/projects/[^/\s`]+/"), "~/.claude/projects/<project>/"),
     # Per-session scratchpad directory.
